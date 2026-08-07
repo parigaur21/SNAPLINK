@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0.39
+    container_name: snaplink-mysql
+    ports:
+      - "3307:3306"
+    environment:
+      - MYSQL_DATABASE=snaplink
+      - MYSQL_ROOT_PASSWORD=root
+    volumes:
+      - snaplink_db_data:/var/lib/mysql
+    networks:
+      - snaplink-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: snaplink-app
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/snaplink?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=root
+      - JWT_SECRET=U25hcExpbmtTZXJ2aWNlU2VjdXJlVG9rZW5TZWNyZXRLZXlNdXN0QmVBdExlYXN0MjU2Qml0c0xvbmc=
+      - APP_BASE_URL=http://localhost:8080
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - snaplink-network
+
+networks:
+  snaplink-network:
+    driver: bridge
+
+volumes:
+  snaplink_db_data:

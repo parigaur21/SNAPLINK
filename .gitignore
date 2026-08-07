@@ -1,0 +1,29 @@
+# Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+*.class
+*.log
+*.jar
+*.war
+*.ear
+
+# IDEs and Editors
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+.metadata/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Frontend (redundancy)
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/*.local
