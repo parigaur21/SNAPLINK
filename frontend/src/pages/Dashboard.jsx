@@ -1,304 +1,210 @@
-import { useState, useEffect, useCallback } from 'react';
-import urlService from '../services/urlService';
-import CreateUrlModal from '../components/CreateUrlModal';
-import EditUrlModal from '../components/EditUrlModal';
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowDown, ArrowUp, ChartColumn, Copy, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import ConfirmDialog from '../components/ConfirmDialog';
-import Toast from '../components/Toast';
+import LinkFormModal from '../components/LinkFormModal';
+import StatusBadge from '../components/StatusBadge';
+import { useToast } from '../hooks/useToast';
+import { errorMessage } from '../services/api';
+import urlService from '../services/urlService';
+import { formatDate } from '../utils/format';
+
+const PAGE_SIZE = 10;
+
+function SortHeader({ field, sort, onSort, children }) {
+  const current = sort.by === field;
+  const Arrow = sort.direction === 'asc' ? ArrowUp : ArrowDown;
+  return (
+    <th scope="col" aria-sort={current ? `${sort.direction}ending` : undefined}>
+      <button type="button" className="sort-button" onClick={() => onSort(field)}>
+        {children} {current && <Arrow size={14} aria-hidden="true" />}
+      </button>
+    </th>
+  );
+}
 
 export default function Dashboard() {
-  const [urls, setUrls] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const toast = useToast();
+  const [stats, setStats] = useState(null);
+  const [links, setLinks] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [searchText, setSearchText] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
-  const [totalElements, setTotalElements] = useState(0);
-  const [sortBy, setSortBy] = useState('createdAt');
-  const [sortDirection, setSortDirection] = useState('desc');
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [editUrl, setEditUrl] = useState(null);
-  const [deleteUrl, setDeleteUrl] = useState(null);
-  const [toasts, setToasts] = useState([]);
+  const [sort, setSort] = useState({ by: 'createdAt', direction: 'desc' });
+  const [version, setVersion] = useState(0); // changing it reloads the list
+  const [dialog, setDialog] = useState(null); // { type: 'create' | 'edit' | 'delete', link }
 
-  const addToast = (message, type = 'success') => {
-    const id = Date.now();
-    setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 4000);
-  };
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  const closeDialog = () => setDialog(null);
 
-  const fetchUrls = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await urlService.getUrls(page, 10, sortBy, sortDirection, search);
-      const pageData = result.data;
-      setUrls(pageData.content || []);
-      setTotalPages(pageData.totalPages || 0);
-      setTotalElements(pageData.totalElements || 0);
-    } catch (err) {
-      addToast('Failed to load URLs', 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, sortBy, sortDirection, search]);
-
+  // Wait until typing pauses, so each keystroke is not a request
   useEffect(() => {
-    fetchUrls();
-  }, [fetchUrls]);
+    const timer = setTimeout(() => {
+      setSearch(searchText.trim());
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
+
+  // Aborting the previous request stops a slow old answer from replacing a newer one
+  useEffect(() => {
+    const request = new AbortController();
+    const params = { page, size: PAGE_SIZE, sortBy: sort.by, sortDirection: sort.direction, search };
+    Promise.all([urlService.list(params, request.signal), urlService.stats(request.signal)])
+      .then(([pageOfLinks, totals]) => {
+        // Deleting the only link on the last page leaves that page empty
+        if (page > 0 && pageOfLinks.content.length === 0) {
+          setPage(page - 1);
+          return;
+        }
+        setLinks(pageOfLinks);
+        setStats(totals);
+        setLoadError('');
+      })
+      .catch((err) => {
+        if (!request.signal.aborted) setLoadError(errorMessage(err, 'Could not load your links'));
+      });
+    return () => request.abort();
+  }, [page, sort, search, version]);
 
   const handleSort = (field) => {
-    if (sortBy === field) {
-      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    setSort((prev) => ({ by: field, direction: prev.by === field && prev.direction === 'desc' ? 'asc' : 'desc' }));
+    setPage(0);
+  };
+
+  const copy = async (shortUrl) => {
+    try {
+      await navigator.clipboard.writeText(shortUrl);
+      toast('Link copied', 'info');
+    } catch {
+      toast('Could not copy. Select the link and copy it by hand.', 'error');
+    }
+  };
+
+  // Errors are shown inside the form, so the user's input is not lost
+  const handleSave = async (values) => {
+    if (dialog.type === 'edit') {
+      await urlService.update(dialog.link.id, values);
+      toast('Changes saved');
     } else {
-      setSortBy(field);
-      setSortDirection('desc');
+      const created = await urlService.create(values);
+      toast(`Created ${created.shortUrl}`);
     }
-    setPage(0);
-  };
-
-  const handleSearch = (e) => {
-    setSearch(e.target.value);
-    setPage(0);
-  };
-
-  const handleCreate = async (data) => {
-    try {
-      await urlService.createUrl(data.originalUrl, data.customAlias, data.expiresAt);
-      addToast('Short URL created successfully!');
-      setShowCreateModal(false);
-      fetchUrls();
-    } catch (err) {
-      const msg = err.response?.data?.message || 'Failed to create URL';
-      addToast(msg, 'error');
-    }
-  };
-
-  const handleUpdate = async (id, data) => {
-    try {
-      await urlService.updateUrl(id, data.originalUrl, data.customAlias, data.expiresAt, data.active);
-      addToast('URL updated successfully!');
-      setEditUrl(null);
-      fetchUrls();
-    } catch (err) {
-      const msg = err.response?.data?.message || 'Failed to update URL';
-      addToast(msg, 'error');
-    }
+    closeDialog();
+    reload();
   };
 
   const handleDelete = async () => {
-    if (!deleteUrl) return;
     try {
-      await urlService.deleteUrl(deleteUrl.id);
-      addToast('URL deleted successfully!');
-      setDeleteUrl(null);
-      fetchUrls();
+      await urlService.remove(dialog.link.id);
+      toast('Link deleted');
+      closeDialog();
+      reload();
     } catch (err) {
-      addToast('Failed to delete URL', 'error');
+      toast(errorMessage(err, 'Could not delete the link'), 'error');
     }
   };
 
-  const copyToClipboard = (text) => {
-    navigator.clipboard.writeText(text);
-    addToast('Copied to clipboard!', 'info');
-  };
-
-  const getStatusBadge = (url) => {
-    if (!url.active) return <span className="badge badge-inactive">Inactive</span>;
-    if (url.expiresAt && new Date(url.expiresAt) < new Date()) {
-      return <span className="badge badge-expired">Expired</span>;
-    }
-    return <span className="badge badge-active">Active</span>;
-  };
-
-  const formatDate = (dateStr) => {
-    if (!dateStr) return '—';
-    return new Date(dateStr).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  };
-
-  const activeCount = urls.filter((u) => u.active && (!u.expiresAt || new Date(u.expiresAt) > new Date())).length;
-  const totalClicks = urls.reduce((sum, u) => sum + (u.clickCount || 0), 0);
+  const newLinkButton = (
+    <button type="button" className="btn btn-primary" onClick={() => setDialog({ type: 'create' })}>
+      <Plus size={18} aria-hidden="true" /> New link
+    </button>
+  );
 
   return (
-    <div>
-      <div className="page-header">
-        <h1>Dashboard</h1>
-        <p>Manage and track all your shortened URLs</p>
+    <>
+      <header className="page-header">
+        <h1>Your links</h1>
+        <dl className="stats">
+          <div><dt>Links</dt><dd>{stats?.totalLinks ?? '–'}</dd></div>
+          <div><dt>Active</dt><dd>{stats?.activeLinks ?? '–'}</dd></div>
+          <div><dt>Clicks</dt><dd>{stats?.totalClicks ?? '–'}</dd></div>
+        </dl>
+      </header>
+
+      <div className="toolbar">
+        <div className="search-box">
+          <Search size={16} aria-hidden="true" />
+          <input type="search" placeholder="Search by URL or alias" aria-label="Search links" value={searchText}
+            onChange={(e) => setSearchText(e.target.value)} />
+        </div>
+        {newLinkButton}
       </div>
 
-      <div className="stats-grid">
-        <div className="stat-card">
-          <div className="stat-icon purple">🔗</div>
-          <div>
-            <div className="stat-value">{totalElements}</div>
-            <div className="stat-label">Total Links</div>
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon green">✓</div>
-          <div>
-            <div className="stat-value">{activeCount}</div>
-            <div className="stat-label">Active Links</div>
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon blue">👆</div>
-          <div>
-            <div className="stat-value">{totalClicks}</div>
-            <div className="stat-label">Total Clicks</div>
-          </div>
-        </div>
-      </div>
+      {loadError && (
+        <p className="form-alert" role="alert">
+          {loadError} <button type="button" className="text-button" onClick={reload}>Try again</button>
+        </p>
+      )}
+      {!links && !loadError && <p className="muted">Loading your links…</p>}
 
-      <div className="card">
-        <div className="toolbar">
-          <div className="search-box">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input
-              type="text"
-              placeholder="Search URLs..."
-              value={search}
-              onChange={handleSearch}
-            />
-          </div>
-          <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
-            + New Short URL
-          </button>
+      {links?.content.length === 0 && (
+        <div className="empty-state">
+          <h2>{search ? `No links match “${search}”` : 'No links yet'}</h2>
+          <p>{search ? 'Try part of the destination address or the alias.' : 'Shorten your first URL to start tracking its clicks.'}</p>
         </div>
+      )}
 
-        {loading ? (
-          <div style={{ textAlign: 'center', padding: '48px' }}>
-            <span className="spinner lg" />
-          </div>
-        ) : urls.length === 0 ? (
-          <div className="empty-state">
-            <h3>No links yet</h3>
-            <p>Create your first short URL to get started tracking clicks and sharing links.</p>
-            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
-              + Create Your First Link
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="url-table-container">
-              <table className="url-table">
-                <thead>
-                  <tr>
-                    <th
-                      className={sortBy === 'originalUrl' ? 'sorted' : ''}
-                      onClick={() => handleSort('originalUrl')}
-                    >
-                      Original URL {sortBy === 'originalUrl' ? (sortDirection === 'asc' ? '↑' : '↓') : ''}
-                    </th>
-                    <th>Short URL</th>
-                    <th
-                      className={sortBy === 'clickCount' ? 'sorted' : ''}
-                      onClick={() => handleSort('clickCount')}
-                    >
-                      Clicks {sortBy === 'clickCount' ? (sortDirection === 'asc' ? '↑' : '↓') : ''}
-                    </th>
-                    <th>Status</th>
-                    <th
-                      className={sortBy === 'createdAt' ? 'sorted' : ''}
-                      onClick={() => handleSort('createdAt')}
-                    >
-                      Created {sortBy === 'createdAt' ? (sortDirection === 'asc' ? '↑' : '↓') : ''}
-                    </th>
-                    <th>Expires</th>
-                    <th>Actions</th>
+      {links?.content.length > 0 && (
+        <div className="table-container">
+          <table className="url-table">
+            <thead>
+              <tr>
+                <th scope="col">Short link</th>
+                <SortHeader field="originalUrl" sort={sort} onSort={handleSort}>Destination</SortHeader>
+                <SortHeader field="clickCount" sort={sort} onSort={handleSort}>Clicks</SortHeader>
+                <th scope="col">Status</th>
+                <SortHeader field="createdAt" sort={sort} onSort={handleSort}>Created</SortHeader>
+                <SortHeader field="expiresAt" sort={sort} onSort={handleSort}>Expires</SortHeader>
+                <th scope="col"><span className="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {links.content.map((link) => {
+                const code = link.customAlias || link.shortCode;
+                return (
+                  <tr key={link.id}>
+                    <td className="cell-short">
+                      <a href={link.shortUrl} target="_blank" rel="noopener noreferrer">/{code}</a>
+                      <button type="button" className="btn-icon" onClick={() => copy(link.shortUrl)} aria-label={`Copy ${code}`} title="Copy">
+                        <Copy size={16} />
+                      </button>
+                    </td>
+                    <td className="cell-destination" title={link.originalUrl}>{link.originalUrl}</td>
+                    <td className="cell-number">{link.clickCount}</td>
+                    <td><StatusBadge link={link} /></td>
+                    <td>{formatDate(link.createdAt)}</td>
+                    <td>{formatDate(link.expiresAt)}</td>
+                    <td className="cell-actions">
+                      <Link className="btn-icon" to={`/links/${link.id}`} aria-label={`Analytics for ${code}`} title="Analytics"><ChartColumn size={16} /></Link>
+                      <button type="button" className="btn-icon" onClick={() => setDialog({ type: 'edit', link })} aria-label={`Edit ${code}`} title="Edit"><Pencil size={16} /></button>
+                      <button type="button" className="btn-icon danger" onClick={() => setDialog({ type: 'delete', link })} aria-label={`Delete ${code}`} title="Delete"><Trash2 size={16} /></button>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {urls.map((url) => (
-                    <tr key={url.id}>
-                      <td>
-                        <div className="url-original" title={url.originalUrl}>
-                          {url.originalUrl}
-                        </div>
-                      </td>
-                      <td>
-                        <div className="url-short">
-                          <a href={url.shortUrl} target="_blank" rel="noopener noreferrer">
-                            {url.shortUrl}
-                          </a>
-                          <button onClick={() => copyToClipboard(url.shortUrl)} title="Copy">
-                            📋
-                          </button>
-                        </div>
-                      </td>
-                      <td>
-                        <span className="click-count">{url.clickCount}</span>
-                      </td>
-                      <td>{getStatusBadge(url)}</td>
-                      <td>{formatDate(url.createdAt)}</td>
-                      <td>{formatDate(url.expiresAt)}</td>
-                      <td>
-                        <div className="actions-cell">
-                          <button
-                            className="btn-icon"
-                            title="Edit"
-                            onClick={() => setEditUrl(url)}
-                          >
-                            ✏️
-                          </button>
-                          <button
-                            className="btn-icon"
-                            title="Delete"
-                            onClick={() => setDeleteUrl(url)}
-                          >
-                            🗑️
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {totalPages > 1 && (
-              <div className="pagination">
-                <button disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
-                  ← Previous
-                </button>
-                <span className="page-info">
-                  Page {page + 1} of {totalPages}
-                </span>
-                <button disabled={page >= totalPages - 1} onClick={() => setPage((p) => p + 1)}>
-                  Next →
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      {showCreateModal && (
-        <CreateUrlModal
-          onClose={() => setShowCreateModal(false)}
-          onCreate={handleCreate}
-        />
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
 
-      {editUrl && (
-        <EditUrlModal
-          url={editUrl}
-          onClose={() => setEditUrl(null)}
-          onUpdate={handleUpdate}
-        />
+      {links?.totalPages > 1 && (
+        <nav className="pagination" aria-label="Pages">
+          <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+          <span className="page-info">Page {page + 1} of {links.totalPages}</span>
+          <button type="button" disabled={page >= links.totalPages - 1} onClick={() => setPage(page + 1)}>Next</button>
+        </nav>
       )}
 
-      {deleteUrl && (
-        <ConfirmDialog
-          title="Delete URL"
-          message={`Are you sure you want to delete the link for "${deleteUrl.originalUrl}"? This action cannot be undone.`}
-          onConfirm={handleDelete}
-          onCancel={() => setDeleteUrl(null)}
-        />
+      {(dialog?.type === 'create' || dialog?.type === 'edit') && (
+        <LinkFormModal link={dialog.link} onSubmit={handleSave} onClose={closeDialog} />
       )}
-
-      <Toast toasts={toasts} />
-    </div>
+      {dialog?.type === 'delete' && (
+        <ConfirmDialog title="Delete this link?" confirmLabel="Delete link"
+          message={`${dialog.link.shortUrl} will stop working and its click history will be removed. This cannot be undone.`}
+          onConfirm={handleDelete} onCancel={closeDialog} />
+      )}
+    </>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
+import { errorMessage } from '../services/api';
 
 export default function Register() {
   const [name, setName] = useState('');
@@ -30,8 +31,7 @@ export default function Register() {
       await register(name, email, password);
       navigate('/dashboard');
     } catch (err) {
-      const msg = err.response?.data?.message || 'Registration failed. Please try again.';
-      setError(msg);
+      setError(errorMessage(err, 'Could not create your account'));
     } finally {
       setLoading(false);
     }
@@ -41,22 +41,22 @@ export default function Register() {
     <div className="auth-layout">
       <div className="auth-card">
         <div className="auth-logo">
-          <h1>⚡ SnapLink</h1>
-          <p>Create your free account to get started.</p>
+          <h1>SnapLink</h1>
+          <p>Create an account to shorten and track links</p>
         </div>
         {error && (
-          <div className="toast error" style={{ marginBottom: 16, minWidth: 'auto' }}>
-            ✗ {error}
-          </div>
+          <p className="form-alert" role="alert">{error}</p>
         )}
         <form className="auth-form" onSubmit={handleSubmit}>
           <div className="form-group">
-            <label htmlFor="name">Full Name</label>
+            <label htmlFor="name">Full name</label>
             <input
               id="name"
+              autoComplete="name"
+              minLength={2}
               type="text"
               className="form-input"
-              placeholder="John Doe"
+              placeholder="Your name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -64,9 +64,10 @@ export default function Register() {
             />
           </div>
           <div className="form-group">
-            <label htmlFor="email">Email Address</label>
+            <label htmlFor="email">Email</label>
             <input
               id="email"
+              autoComplete="email"
               type="email"
               className="form-input"
               placeholder="you@example.com"
@@ -79,18 +80,20 @@ export default function Register() {
             <label htmlFor="password">Password</label>
             <input
               id="password"
+              autoComplete="new-password"
               type="password"
               className="form-input"
-              placeholder="Min 6 characters"
+              placeholder="At least 6 characters"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
           </div>
           <div className="form-group">
-            <label htmlFor="confirmPassword">Confirm Password</label>
+            <label htmlFor="confirmPassword">Confirm password</label>
             <input
               id="confirmPassword"
+              autoComplete="new-password"
               type="password"
               className="form-input"
               placeholder="Re-enter your password"
@@ -100,8 +103,7 @@ export default function Register() {
             />
           </div>
           <button type="submit" className="btn btn-primary btn-full" disabled={loading}>
-            {loading ? <span className="spinner" /> : null}
-            {loading ? 'Creating account...' : 'Create Account'}
+            {loading ? 'Creating account…' : 'Create account'}
           </button>
         </form>
         <div className="auth-switch">

@@ -5,11 +5,20 @@ import com.snaplink.entity.Url;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.net.URI;
+
 @Component
 public class UrlMapper {
 
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
+
+    /** Shortening one of our own links could create an endless redirect loop. */
+    public boolean isOwnUrl(String destination) {
+        URI target = URI.create(destination);
+        URI own = URI.create(baseUrl);
+        return own.getHost().equalsIgnoreCase(target.getHost()) && own.getPort() == target.getPort();
+    }
 
     public UrlResponse toResponse(Url url) {
         if (url == null) {

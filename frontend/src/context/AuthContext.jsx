@@ -1,68 +1,41 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import authService from '../services/authService';
-
-const AuthContext = createContext(null);
+import { AuthContext } from '../hooks/useAuth';
+import { clearSession, getStoredUser, getToken, saveSession, saveUser } from '../utils/session';
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [token, setToken] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const storedToken = localStorage.getItem('snaplink_token');
-    const storedUser = localStorage.getItem('snaplink_user');
-    if (storedToken && storedUser) {
-      setToken(storedToken);
-      setUser(JSON.parse(storedUser));
-    }
-    setLoading(false);
-  }, []);
-
-  const login = useCallback(async (email, password) => {
-    const result = await authService.login(email, password);
-    const { token: jwt, name, email: userEmail } = result.data;
-    localStorage.setItem('snaplink_token', jwt);
-    localStorage.setItem('snaplink_user', JSON.stringify({ name, email: userEmail }));
-    setToken(jwt);
-    setUser({ name, email: userEmail });
-    return result;
-  }, []);
-
-  const register = useCallback(async (name, email, password) => {
-    const result = await authService.register(name, email, password);
-    const { token: jwt, name: userName, email: userEmail } = result.data;
-    localStorage.setItem('snaplink_token', jwt);
-    localStorage.setItem('snaplink_user', JSON.stringify({ name: userName, email: userEmail }));
-    setToken(jwt);
-    setUser({ name: userName, email: userEmail });
-    return result;
-  }, []);
+  // Reading storage up front means a refresh never flashes the login page
+  const [user, setUser] = useState(() => (getToken() ? getStoredUser() : null));
 
   const logout = useCallback(() => {
-    localStorage.removeItem('snaplink_token');
-    localStorage.removeItem('snaplink_user');
-    setToken(null);
+    clearSession();
     setUser(null);
   }, []);
 
-  const updateUser = useCallback((updatedUser) => {
-    setUser(updatedUser);
-    localStorage.setItem('snaplink_user', JSON.stringify(updatedUser));
+  useEffect(() => {
+    window.addEventListener('snaplink:session-ended', logout);
+    return () => window.removeEventListener('snaplink:session-ended', logout);
+  }, [logout]);
+
+  const start = useCallback(({ data }) => {
+    saveSession(data.token, data.user);
+    setUser(data.user);
   }, []);
 
-  const isAuthenticated = !!token;
-
-  return (
-    <AuthContext.Provider value={{ user, token, loading, isAuthenticated, login, register, logout, updateUser }}>
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      user,
+      isAuthenticated: Boolean(user),
+      login: async (email, password) => start(await authService.login(email, password)),
+      register: async (name, email, password) => start(await authService.register(name, email, password)),
+      logout,
+      updateUser: (updated) => {
+        saveUser(updated);
+        setUser(updated);
+      },
+    }),
+    [user, start, logout]
   );
-}
 
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

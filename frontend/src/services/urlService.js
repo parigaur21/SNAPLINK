@@ -1,35 +1,14 @@
 import api from './api';
 
+const unwrap = (response) => response.data.data;
+
 const urlService = {
-  createUrl: async (originalUrl, customAlias, expiresAt) => {
-    const payload = { originalUrl };
-    if (customAlias) payload.customAlias = customAlias;
-    if (expiresAt) payload.expiresAt = expiresAt;
-    const response = await api.post('/urls', payload);
-    return response.data;
-  },
-
-  getUrls: async (page = 0, size = 10, sortBy = 'createdAt', sortDirection = 'desc', search = '') => {
-    const response = await api.get('/urls', {
-      params: { page, size, sortBy, sortDirection, search },
-    });
-    return response.data;
-  },
-
-  getUrlById: async (id) => {
-    const response = await api.get(`/urls/${id}`);
-    return response.data;
-  },
-
-  updateUrl: async (id, originalUrl, customAlias, expiresAt, active) => {
-    const response = await api.put(`/urls/${id}`, { originalUrl, customAlias, expiresAt, active });
-    return response.data;
-  },
-
-  deleteUrl: async (id) => {
-    const response = await api.delete(`/urls/${id}`);
-    return response.data;
-  },
+  create: (link) => api.post('/urls', link).then(unwrap),
+  list: (params, signal) => api.get('/urls', { params, signal }).then(unwrap),
+  stats: (signal) => api.get('/urls/stats', { signal }).then(unwrap),
+  update: (id, link) => api.put(`/urls/${id}`, link).then(unwrap),
+  remove: (id) => api.delete(`/urls/${id}`),
+  analytics: (id, days, signal) => api.get(`/urls/${id}/analytics`, { params: { days }, signal }).then(unwrap),
 };
 
 export default urlService;

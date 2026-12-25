@@ -1,14 +1,15 @@
 package com.snaplink.controller;
 
 import com.snaplink.dto.ApiResponse;
+import com.snaplink.dto.LinkAnalytics;
+import com.snaplink.dto.PageResponse;
 import com.snaplink.dto.UrlRequest;
 import com.snaplink.dto.UrlResponse;
 import com.snaplink.dto.UrlUpdateRequest;
+import com.snaplink.dto.UserStats;
 import com.snaplink.service.UrlService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -18,7 +19,6 @@ import java.security.Principal;
 @RestController
 @RequestMapping("/urls")
 @RequiredArgsConstructor
-@Slf4j
 public class UrlController {
 
     private final UrlService urlService;
@@ -28,10 +28,24 @@ public class UrlController {
             @Valid @RequestBody UrlRequest request,
             Principal principal) {
         String email = principal.getName();
-        log.info("API request received: create short URL for user {}", email);
         UrlResponse response = urlService.createShortUrl(request, email);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Short URL created successfully", response));
+    }
+
+    @GetMapping("/stats")
+    public ResponseEntity<ApiResponse<UserStats>> getStats(Principal principal) {
+        return ResponseEntity.ok(ApiResponse.success("Stats fetched successfully",
+                urlService.getStats(principal.getName())));
+    }
+
+    @GetMapping("/{id}/analytics")
+    public ResponseEntity<ApiResponse<LinkAnalytics>> getAnalytics(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "14") int days,
+            Principal principal) {
+        return ResponseEntity.ok(ApiResponse.success("Analytics fetched successfully",
+                urlService.getAnalytics(id, days, principal.getName())));
     }
 
     @GetMapping("/{id}")
@@ -39,13 +53,12 @@ public class UrlController {
             @PathVariable Long id,
             Principal principal) {
         String email = principal.getName();
-        log.info("API request received: get URL details for id {} from user {}", id, email);
         UrlResponse response = urlService.getUrlById(id, email);
         return ResponseEntity.ok(ApiResponse.success("URL details fetched successfully", response));
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<Page<UrlResponse>>> getUserUrls(
+    public ResponseEntity<ApiResponse<PageResponse<UrlResponse>>> getUserUrls(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "createdAt") String sortBy,
@@ -53,8 +66,7 @@ public class UrlController {
             @RequestParam(required = false, defaultValue = "") String search,
             Principal principal) {
         String email = principal.getName();
-        log.info("API request received: list URLs for user {} (search='{}', page={}, size={})", email, search, page, size);
-        Page<UrlResponse> urls = urlService.getUserUrls(email, search, page, size, sortBy, sortDirection);
+        PageResponse<UrlResponse> urls = urlService.getUserUrls(email, search, page, size, sortBy, sortDirection);
         return ResponseEntity.ok(ApiResponse.success("URLs fetched successfully", urls));
     }
 
@@ -64,7 +76,6 @@ public class UrlController {
             @Valid @RequestBody UrlUpdateRequest request,
             Principal principal) {
         String email = principal.getName();
-        log.info("API request received: update URL id {} for user {}", id, email);
         UrlResponse response = urlService.updateUrl(id, request, email);
         return ResponseEntity.ok(ApiResponse.success("URL updated successfully", response));
     }
@@ -74,7 +85,6 @@ public class UrlController {
             @PathVariable Long id,
             Principal principal) {
         String email = principal.getName();
-        log.info("API request received: delete URL id {} for user {}", id, email);
         urlService.deleteUrl(id, email);
         return ResponseEntity.ok(ApiResponse.success("URL deleted successfully", null));
     }

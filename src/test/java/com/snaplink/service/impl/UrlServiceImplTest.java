@@ -10,7 +10,9 @@ import com.snaplink.exception.DuplicateAliasException;
 import com.snaplink.exception.ExpiredURLException;
 import com.snaplink.exception.ResourceNotFoundException;
 import com.snaplink.exception.UnauthorizedException;
+import com.snaplink.util.ClickSource;
 import com.snaplink.mapper.UrlMapper;
+import com.snaplink.repository.ClickEventRepository;
 import com.snaplink.repository.UrlRepository;
 import com.snaplink.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,7 +22,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -34,6 +36,9 @@ class UrlServiceImplTest {
     private UrlRepository urlRepository;
 
     @Mock
+    private ClickEventRepository clickEventRepository;
+
+    @Mock
     private UserRepository userRepository;
 
     @Mock
@@ -41,6 +46,8 @@ class UrlServiceImplTest {
 
     @InjectMocks
     private UrlServiceImpl urlService;
+
+    private static final ClickSource DIRECT = ClickSource.from(null, null);
 
     private User testUser;
     private Url testUrl;
@@ -124,40 +131,38 @@ class UrlServiceImplTest {
     }
 
     @Test
-    void getOriginalUrlAndIncrementClick_Success() {
+    void resolveAndRecordClick_Success() {
         when(urlRepository.findByShortCodeOrCustomAlias("abc1234")).thenReturn(Optional.of(testUrl));
-        when(urlRepository.save(any(Url.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        String originalUrl = urlService.getOriginalUrlAndIncrementClick("abc1234");
+        String originalUrl = urlService.resolveAndRecordClick("abc1234", DIRECT);
 
         assertEquals("https://google.com", originalUrl);
-        assertEquals(1, testUrl.getClickCount());
-        verify(urlRepository, times(1)).save(testUrl);
+        verify(urlRepository).incrementClickCount(1L);
+        verify(clickEventRepository).save(any());
     }
 
     @Test
-    void getOriginalUrlAndIncrementClick_ThrowsResourceNotFoundException() {
+    void resolveAndRecordClick_ThrowsResourceNotFoundException() {
         when(urlRepository.findByShortCodeOrCustomAlias("invalid")).thenReturn(Optional.empty());
 
-        assertThrows(ResourceNotFoundException.class, () -> urlService.getOriginalUrlAndIncrementClick("invalid"));
+        assertThrows(ResourceNotFoundException.class, () -> urlService.resolveAndRecordClick("invalid", DIRECT));
     }
 
     @Test
-    void getOriginalUrlAndIncrementClick_ThrowsExpiredException_WhenInactive() {
+    void resolveAndRecordClick_ThrowsExpiredException_WhenInactive() {
         testUrl.setActive(false);
         when(urlRepository.findByShortCodeOrCustomAlias("abc1234")).thenReturn(Optional.of(testUrl));
 
-        assertThrows(ExpiredURLException.class, () -> urlService.getOriginalUrlAndIncrementClick("abc1234"));
+        assertThrows(ExpiredURLException.class, () -> urlService.resolveAndRecordClick("abc1234", DIRECT));
     }
 
     @Test
-    void getOriginalUrlAndIncrementClick_ThrowsExpiredException_WhenExpired() {
-        testUrl.setExpiresAt(LocalDateTime.now().minusDays(1));
+    void resolveAndRecordClick_ThrowsExpiredException_WhenExpired() {
+        testUrl.setExpiresAt(Instant.now().minusSeconds(60));
         when(urlRepository.findByShortCodeOrCustomAlias("abc1234")).thenReturn(Optional.of(testUrl));
 
-        assertThrows(ExpiredURLException.class, () -> urlService.getOriginalUrlAndIncrementClick("abc1234"));
-        assertFalse(testUrl.isActive());
-        verify(urlRepository, times(1)).save(testUrl);
+        assertThrows(ExpiredURLException.class, () -> urlService.resolveAndRecordClick("abc1234", DIRECT));
+        verify(urlRepository, never()).incrementClickCount(any());
     }
 
     @Test
@@ -175,5 +180,17 @@ class UrlServiceImplTest {
         urlService.deleteUrl(1L, userEmail);
 
         verify(urlRepository, times(1)).delete(testUrl);
+    }
+
+    @Test
+    void createShortUrl_SucceedsWhenOnlyTheLastAttemptIsFree() {
+        when(userRepository.findByEmail(userEmail)).thenReturn(Optional.of(testUser));
+        when(urlRepository.existsByShortCode(anyString())).thenReturn(true, true, true, true, false);
+        when(urlRepository.save(any(Url.class))).thenReturn(testUrl);
+
+        urlService.createShortUrl(UrlRequest.builder().originalUrl("https://google.com").build(), userEmail);
+
+        verify(urlRepository, times(5)).existsByShortCode(anyString());
+        verify(urlRepository).save(any(Url.class));
     }
 }

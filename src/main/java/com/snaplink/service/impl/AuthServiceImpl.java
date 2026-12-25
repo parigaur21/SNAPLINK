@@ -7,7 +7,7 @@ import com.snaplink.dto.UserProfileDto;
 import com.snaplink.entity.User;
 import com.snaplink.entity.UserRole;
 import com.snaplink.exception.DuplicateAliasException;
-import com.snaplink.exception.UnauthorizedException;
+import com.snaplink.exception.InvalidCredentialsException;
 import com.snaplink.mapper.UserMapper;
 import com.snaplink.repository.UserRepository;
 import com.snaplink.service.AuthService;
@@ -31,25 +31,24 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        log.info("Processing registration for email: {}", request.getEmail());
-        
-        if (userRepository.existsByEmail(request.getEmail())) {
-            log.warn("Registration failed: email {} already exists", request.getEmail());
+        String email = User.normalizeEmail(request.getEmail());
+        if (userRepository.existsByEmail(email)) {
+            log.warn("Registration failed: email already exists");
             throw new DuplicateAliasException("Email address is already registered");
         }
 
         User user = User.builder()
                 .name(request.getName())
-                .email(request.getEmail())
+                .email(email)
                 .password(passwordEncoder.encode(request.getPassword()))
                 .role(UserRole.ROLE_USER)
                 .build();
 
         User savedUser = userRepository.save(user);
-        String token = jwtService.generateToken(savedUser.getEmail());
+        String token = jwtService.generateToken(savedUser.getId());
         UserProfileDto userProfileDto = userMapper.toProfileDto(savedUser);
 
-        log.info("Successfully registered user: {}", savedUser.getEmail());
+        log.info("Registered user id={}", savedUser.getId());
         return AuthResponse.builder()
                 .token(token)
                 .user(userProfileDto)
@@ -59,23 +58,17 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
-        log.info("Processing login attempt for email: {}", request.getEmail());
-        
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> {
-                    log.warn("Login failed: user with email {} not found", request.getEmail());
-                    return new UnauthorizedException("Invalid email or password");
-                });
+        User user = userRepository.findByEmail(User.normalizeEmail(request.getEmail()))
+                .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            log.warn("Login failed: password mismatch for email {}", request.getEmail());
-            throw new UnauthorizedException("Invalid email or password");
+            log.warn("Login failed: wrong password for user id={}", user.getId());
+            throw new InvalidCredentialsException("Invalid email or password");
         }
 
-        String token = jwtService.generateToken(user.getEmail());
+        String token = jwtService.generateToken(user.getId());
         UserProfileDto userProfileDto = userMapper.toProfileDto(user);
 
-        log.info("Successfully authenticated user: {}", user.getEmail());
         return AuthResponse.builder()
                 .token(token)
                 .user(userProfileDto)

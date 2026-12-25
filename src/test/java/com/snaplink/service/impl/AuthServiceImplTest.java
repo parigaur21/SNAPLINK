@@ -7,7 +7,7 @@ import com.snaplink.dto.UserProfileDto;
 import com.snaplink.entity.User;
 import com.snaplink.entity.UserRole;
 import com.snaplink.exception.DuplicateAliasException;
-import com.snaplink.exception.UnauthorizedException;
+import com.snaplink.exception.InvalidCredentialsException;
 import com.snaplink.mapper.UserMapper;
 import com.snaplink.repository.UserRepository;
 import com.snaplink.service.JwtService;
@@ -74,7 +74,7 @@ class AuthServiceImplTest {
         when(userRepository.existsByEmail(registerRequest.getEmail())).thenReturn(false);
         when(passwordEncoder.encode(registerRequest.getPassword())).thenReturn("hashed_password");
         when(userRepository.save(any(User.class))).thenReturn(testUser);
-        when(jwtService.generateToken(testUser.getEmail())).thenReturn("jwt_token");
+        when(jwtService.generateToken(testUser.getId())).thenReturn("jwt_token");
         when(userMapper.toProfileDto(testUser)).thenReturn(
                 UserProfileDto.builder().id(1L).email("alice@example.com").name("Alice").build()
         );
@@ -99,7 +99,7 @@ class AuthServiceImplTest {
     void login_Success() {
         when(userRepository.findByEmail(loginRequest.getEmail())).thenReturn(Optional.of(testUser));
         when(passwordEncoder.matches(loginRequest.getPassword(), testUser.getPassword())).thenReturn(true);
-        when(jwtService.generateToken(testUser.getEmail())).thenReturn("jwt_token");
+        when(jwtService.generateToken(testUser.getId())).thenReturn("jwt_token");
         when(userMapper.toProfileDto(testUser)).thenReturn(
                 UserProfileDto.builder().id(1L).email("alice@example.com").name("Alice").build()
         );
@@ -112,17 +112,27 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void login_ThrowsUnauthorizedException_WhenUserNotFound() {
+    void login_ThrowsInvalidCredentialsException_WhenUserNotFound() {
         when(userRepository.findByEmail(loginRequest.getEmail())).thenReturn(Optional.empty());
 
-        assertThrows(UnauthorizedException.class, () -> authService.login(loginRequest));
+        assertThrows(InvalidCredentialsException.class, () -> authService.login(loginRequest));
     }
 
     @Test
-    void login_ThrowsUnauthorizedException_WhenPasswordMismatch() {
+    void login_ThrowsInvalidCredentialsException_WhenPasswordMismatch() {
         when(userRepository.findByEmail(loginRequest.getEmail())).thenReturn(Optional.of(testUser));
         when(passwordEncoder.matches(loginRequest.getPassword(), testUser.getPassword())).thenReturn(false);
 
-        assertThrows(UnauthorizedException.class, () -> authService.login(loginRequest));
+        assertThrows(InvalidCredentialsException.class, () -> authService.login(loginRequest));
+    }
+
+    @Test
+    void register_StoresEmailInLowerCase() {
+        registerRequest.setEmail("Alice@Example.COM");
+        when(userRepository.save(any(User.class))).thenReturn(testUser);
+
+        authService.register(registerRequest);
+
+        verify(userRepository).save(argThat(user -> user.getEmail().equals("alice@example.com")));
     }
 }

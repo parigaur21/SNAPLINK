@@ -17,6 +17,9 @@ WORKDIR /app
 # Copy built artifact from builder
 COPY --from=builder /build/target/snaplink-backend-*.jar app.jar
 
+RUN addgroup -S app && adduser -S app -G app
+USER app
+
 # Expose server port
 EXPOSE 8080
 

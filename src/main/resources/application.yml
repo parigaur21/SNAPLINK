@@ -1,3 +1,5 @@
+# Defaults for local development. The "prod" profile (application-prod.yml)
+# removes every default that would be unsafe on a server.
 spring:
   application:
     name: snaplink-backend
@@ -6,35 +8,39 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/snaplink?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
     username: ${SPRING_DATASOURCE_USERNAME:root}
     password: ${SPRING_DATASOURCE_PASSWORD:root}
-    driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      ddl-auto: validate # Flyway owns the schema; Hibernate only checks it
     properties:
       hibernate:
-        format_sql: true
-        dialect: org.hibernate.dialect.MySQLDialect
+        jdbc:
+          time_zone: UTC
     open-in-view: false
 
-server:
-  port: 8080
+  flyway:
+    locations: classpath:db/migration/common,classpath:db/migration/{vendor}
+    baseline-on-migrate: true # adopts databases created before Flyway was added
+    baseline-version: 1
 
-# Logging Configurations
+server:
+  port: ${PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
 logging:
   level:
     root: INFO
-    com.snaplink: DEBUG
-    org.springframework.security: INFO
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
 
-# Custom Application Config (JWT)
 app:
   base-url: ${APP_BASE_URL:http://localhost:8080}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   jwt:
-    # 256-bit secret key for HMAC-SHA256 (Base64 encoded string: "SnapLinkServiceSecureTokenSecretKeyMustBeAtLeast256BitsLong")
+    # Development-only key. Generate your own for a server: openssl rand -base64 48
     secret: ${JWT_SECRET:U25hcExpbmtTZXJ2aWNlU2VjdXJlVG9rZW5TZWNyZXRLZXlNdXN0QmVBdExlYXN0MjU2Qml0c0xvbmc=}
-    # 1 day expiration in milliseconds (86400000 ms)
-    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000} # 1 day

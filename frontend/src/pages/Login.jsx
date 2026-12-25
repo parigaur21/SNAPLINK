@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
+import { errorMessage } from '../services/api';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -18,8 +19,7 @@ export default function Login() {
       await login(email, password);
       navigate('/dashboard');
     } catch (err) {
-      const msg = err.response?.data?.message || 'Login failed. Please check your credentials.';
-      setError(msg);
+      setError(errorMessage(err, 'Could not sign you in'));
     } finally {
       setLoading(false);
     }
@@ -29,19 +29,18 @@ export default function Login() {
     <div className="auth-layout">
       <div className="auth-card">
         <div className="auth-logo">
-          <h1>⚡ SnapLink</h1>
-          <p>Welcome back! Sign in to manage your links.</p>
+          <h1>SnapLink</h1>
+          <p>Sign in to manage your links</p>
         </div>
         {error && (
-          <div className="toast error" style={{ marginBottom: 16, minWidth: 'auto' }}>
-            ✗ {error}
-          </div>
+          <p className="form-alert" role="alert">{error}</p>
         )}
         <form className="auth-form" onSubmit={handleSubmit}>
           <div className="form-group">
-            <label htmlFor="email">Email Address</label>
+            <label htmlFor="email">Email</label>
             <input
               id="email"
+              autoComplete="email"
               type="email"
               className="form-input"
               placeholder="you@example.com"
@@ -55,6 +54,7 @@ export default function Login() {
             <label htmlFor="password">Password</label>
             <input
               id="password"
+              autoComplete="current-password"
               type="password"
               className="form-input"
               placeholder="••••••••"
@@ -64,12 +64,11 @@ export default function Login() {
             />
           </div>
           <button type="submit" className="btn btn-primary btn-full" disabled={loading}>
-            {loading ? <span className="spinner" /> : null}
-            {loading ? 'Signing in...' : 'Sign In'}
+            {loading ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
         <div className="auth-switch">
-          Don't have an account? <Link to="/register">Create one</Link>
+          Don&apos;t have an account? <Link to="/register">Create one</Link>
         </div>
       </div>
     </div>

@@ -2,16 +2,15 @@ package com.snaplink.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
-import java.time.LocalDateTime;
+import org.hibernate.annotations.DynamicUpdate;
+
+import java.time.Instant;
 
 @Entity
-@Table(
-    name = "urls",
-    indexes = {
-        @Index(name = "idx_short_code", columnList = "short_code"),
-        @Index(name = "idx_custom_alias", columnList = "custom_alias")
-    }
-)
+@Table(name = "urls")
+// Only write changed columns: otherwise editing a link would write back a stale
+// click_count and undo clicks that arrived in the meantime.
+@DynamicUpdate
 @Getter
 @Setter
 @NoArgsConstructor
@@ -37,10 +36,10 @@ public class Url {
     private int clickCount = 0;
 
     @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 
     @Column(name = "expires_at")
-    private LocalDateTime expiresAt;
+    private Instant expiresAt;
 
     @Column(nullable = false)
     @Builder.Default
@@ -50,8 +49,12 @@ public class Url {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    public boolean isExpiredAt(Instant moment) {
+        return expiresAt != null && !expiresAt.isAfter(moment);
+    }
+
     @PrePersist
     protected void onCreate() {
-        this.createdAt = LocalDateTime.now();
+        this.createdAt = Instant.now();
     }
 }

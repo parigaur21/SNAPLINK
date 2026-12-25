@@ -1,175 +1,94 @@
-# SnapLink - Production-Quality URL Shortener Service
+# SnapLink
 
-SnapLink is a high-performance, production-ready URL shortener service backend built with **Java 21**, **Spring Boot 3**, and **MySQL**. It implements industry-best architectural practices including **Layered Architecture**, robust JWT stateless authentication, data access safety validation, comprehensive exception handling, and full containerization support.
+A full-stack URL shortener: create short links with custom aliases and expiry dates, then see when, where and on what device they were clicked.
 
----
+**Stack:** Java 21, Spring Boot 3, Spring Security (JWT), Spring Data JPA, MySQL 8, Flyway, React 19, Vite
 
-## 🚀 Key Features
+![Dashboard](docs/screenshots/dashboard.jpg)
+![Analytics for one link, with sample data](docs/screenshots/analytics.jpg)
 
-* **Secure Authentication**: Registered users receive a stateless **JWT (JSON Web Token)** that guards all profile and URL management CRUD operations. Passwords are securely hashed with **BCrypt**.
-* **Base62 / Cryptographically Secure Random URL Shortening**: Generates collision-resistant 7-character short codes using a secure pseudo-random number generator (PRNG) with fallback duplicate recovery routines.
-* **Custom Aliases**: Users can supply their own customizable shortcuts (e.g. `http://localhost:8080/my-custom-slug`) with automatic collision checks.
-* **Redirection Engine**: Resolves custom aliases or short codes to original URLs using high-throughput HTTP 302 redirects.
-* **Click-Through Tracking**: Collects analytical data by recording click counts on redirects.
-* **Expiration Dates**: Allows users to optionally set a future expiration date, after which the URL automatically deactivates and redirects throw a `410 Gone` error.
-* **Paginated Search**: Supports paginated list queries on original URLs, short codes, and custom aliases.
-* **Unified API Design**: Ensures all controller responses consistently wrap payload data or errors within a standardized JSON Envelope schema.
-* **OpenAPI Documentation**: Incorporates Swagger UI for interactive api-testing with built-in JWT security header authorization support.
+## Features
 
----
+- Register and sign in; each user sees and manages only their own links
+- Random 7-character codes or custom aliases, optional expiry, on/off switch
+- Search, sorting and pagination done in the database
+- Analytics per link: clicks per day, top referrers, devices and browsers
+- Swagger UI for trying the API
 
-## 🛠️ Tech Stack
+## Run it
 
-* **Language**: Java 21
-* **Framework**: Spring Boot 3.3.2
-* **Build Automation**: Apache Maven
-* **Database Access**: Spring Data JPA & Hibernate
-* **Database**: MySQL 8.0.39
-* **Security & Tokens**: Spring Security & JJWT (Java JWT) 0.12.5
-* **Documentation**: Springdoc OpenAPI / Swagger UI 2.5.0
-* **Testing Frameworks**: JUnit 5, Mockito
-* **Containerization**: Docker & Docker Compose
+You need Java 21+, Maven, Node 22+ and MySQL 8.
 
----
+**API** (http://localhost:8080). Flyway creates the tables on first start.
 
-## 📁 Package & Directory Structure
-
-```text
-src/
-└── main/
-    ├── java/
-    │   └── com/
-    │       └── snaplink/
-    │           ├── config/          # SecurityConfig, OpenApiConfig
-    │           ├── controller/      # RestControllers (Auth, User, URL CRUD, Redirection)
-    │           ├── dto/             # Request/Response Data Transfer Objects & ApiResponse Envelope
-    │           ├── entity/          # User & Url JPA Database Entities & Roles
-    │           ├── exception/       # GlobalExceptionHandler & Custom Exceptions
-    │           ├── mapper/          # User/Url Entity-to-DTO Mapper Components
-    │           ├── repository/      # UserRepository & UrlRepository (JPA query interfaces)
-    │           ├── security/        # CustomUserDetailsService & JwtFilter
-    │           ├── service/         # Service Layer Interfaces (UserService, UrlService, etc.)
-    │           │   └── impl/        # Service Implementations (AuthServiceImpl, etc.)
-    │           └── util/            # Base62 & PRNG Code Generator
-    └── resources/
-        └── application.yml          # Core Spring Boot configurations
-```
-
----
-
-## 🔌 API Endpoints Summary
-
-### Authentication
-* `POST /auth/register` - Create user account and receive JWT access token.
-* `POST /auth/login` - Authenticate using email and password to receive JWT.
-
-### User Profile
-* `GET /users/profile` - Fetch authenticated user details.
-* `PUT /users/profile` - Modify profile name and email coordinates.
-
-### URL Management (Protected)
-* `POST /urls` - Generate a shortened URL (supports optional custom alias and expiration date parameters).
-* `GET /urls` - Retrieve all URLs owned by authenticated user (supports `page`, `size`, `sortBy`, `sortDirection`, and `search` query query filters).
-* `GET /urls/{id}` - Fetch single URL record metadata.
-* `PUT /urls/{id}` - Edit shortened URL properties (Original URL, Custom Alias, Expiry, Active).
-* `DELETE /urls/{id}` - Remove URL shortener record.
-
-### Redirection (Public)
-* `GET /{shortCode}` - Resolves code/alias, increments analytics, and redirects user to target address via HTTP 302.
-
----
-
-## 🛠️ Local Development Setup
-
-### Prerequisites
-* Java 21 JDK installed and configured on your `PATH`.
-* Apache Maven installed.
-* Local running instance of MySQL server (default database named `snaplink`).
-
-### Configuration
-Update the database coordinates in `src/main/resources/application.yml` or supply environment variables:
 ```bash
-export SPRING_DATASOURCE_URL=jdbc:mysql://localhost:3306/snaplink?createDatabaseIfNotExist=true
-export SPRING_DATASOURCE_USERNAME=your_username
-export SPRING_DATASOURCE_PASSWORD=your_password
+export SPRING_DATASOURCE_PASSWORD=your_mysql_password   # PowerShell: $env:SPRING_DATASOURCE_PASSWORD="..."
+mvn spring-boot:run
 ```
 
-### Running Locally
-1. Build the application:
-   ```bash
-   mvn clean package
-   ```
-2. Run the application:
-   ```bash
-   mvn spring-boot:run
-   ```
-   The backend service starts at `http://localhost:8080`.
-3. Open Swagger UI to test API endpoints:
-   ```text
-   http://localhost:8080/swagger-ui/index.html
-   ```
+Or run the API and MySQL together with Docker: `docker compose up --build`
 
----
+**Frontend** (http://localhost:5173)
 
-## 🐳 Docker Deployment
-
-The application features complete multi-container orchestration.
-
-1. Build and boot containers:
-   ```bash
-   docker-compose up --build -d
-   ```
-   This automatically builds the spring boot container using a multi-stage `Dockerfile` and boots it along with a MySQL 8 container.
-2. Verify container logs:
-   ```bash
-   docker-compose logs -f app
-   ```
-3. Stop and tear down container services:
-   ```bash
-   docker-compose down -v
-   ```
-
----
-
-## 🖥️ React Frontend Setup (SnapLink Client)
-
-The React client dashboard is located in the `frontend/` directory. It communicates with the Spring Boot backend at `http://localhost:8080` using a configured Axios interceptor.
-
-### Features
-* **Stateless Auth Flow**: Keeps sessions active using secure local storage values synchronized through React context.
-* **Premium Dashboard Design**: A dark-theme responsive design featuring ocean colors, glassmorphism card controls, smooth transitions, and hover-triggered micro-animations.
-* **CRUD Management**: Create, edit, list, and delete short URLs, with full paginated search capabilities.
-* **Inline Profile Customizer**: Update personal account information directly from the user settings layout.
-
-### Running Frontend Locally
-1. Navigate to the frontend directory:
-   ```bash
-   cd frontend
-   ```
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-3. Start the Vite development server:
-   ```bash
-   npm run dev
-   ```
-   The user interface is served at `http://localhost:5173/`.
-
----
-
-## 🧪 Testing
-
-We utilize JUnit 5 and Mockito to perform isolated Unit Testing on Services.
-To run the automated tests:
 ```bash
-mvn test
+cd frontend
+npm install
+npm run dev
 ```
 
----
+Swagger UI: http://localhost:8080/swagger-ui/index.html
 
-## 🔮 Future Enhancements
-* **Redis Cache**: Store URL mappings in-memory to resolve redirects with sub-millisecond latencies.
-* **Rate Limiting**: Integrate Spring Cloud Gateway or Bucket4j to prevent brute-force API scraping.
-* **Geographical Analytics**: Collect and plot client statistics (e.g., country, device, browser agent) on a interactive chart canvas.
+## Tests
 
+```bash
+mvn test                        # 56 tests, no setup needed (in-memory H2)
+cd frontend && npm test         # 20 tests
+```
+
+`SnapLinkApiTest` sends HTTP requests through the real security filters, services and SQL. CI runs it again on MySQL 8, because H2 and MySQL do not behave identically.
+
+## How it works
+
+```mermaid
+flowchart LR
+  B[React app] -->|JSON + JWT| F[JwtFilter]
+  V[Visitor] -->|GET /code| F
+  F --> C[Controllers] --> S[Services] --> R[Repositories] --> D[(MySQL)]
+```
+
+`users` 1 → many `urls` 1 → many `click_events`
+
+### Design decisions
+
+| Decision | Reason |
+|---|---|
+| `UPDATE ... SET click_count = click_count + 1` | Reading the count in Java and saving it back loses clicks when visitors arrive together. A test sends 100 clicks from 8 threads and expects exactly 100. |
+| `click_count` as well as `click_events` | The list and totals need a fast number; the charts need detail. Both are written in one transaction, so they agree. |
+| 302 redirect, not 301 | Browsers cache a 301, so repeat clicks would never reach the server. |
+| Expiry calculated from `expires_at` | A second stored flag could disagree with the date. |
+| Case-sensitive collation for codes | MySQL ignores case by default, which would make `abC` and `ABc` the same code. |
+| User id as the JWT subject | An email can change; an id cannot. |
+| Unique constraints behind the "is it taken?" check | Two requests can pass the check together. The database stops the second, and the API returns 409. |
+| Only host, device and browser stored per click | Enough for the charts without keeping IP addresses. |
+
+### API
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/auth/register`, `/auth/login` | Get a token |
+| GET, PUT | `/users/profile` | Read or change the profile |
+| POST, GET | `/urls` | Create; list with `page`, `size`, `sortBy`, `sortDirection`, `search` |
+| GET, PUT, DELETE | `/urls/{id}` | One link |
+| GET | `/urls/stats` | Totals across all of the user's links |
+| GET | `/urls/{id}/analytics?days=14` | Click breakdown, 1 to 90 days |
+| GET | `/{code}` | Public redirect: 302, 404 if unknown, 410 if expired or off |
+
+## Deploying
+
+Set `SPRING_PROFILES_ACTIVE=prod`. The app then refuses to start unless these are set: `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `JWT_SECRET` (`openssl rand -base64 48`), `APP_BASE_URL`, `CORS_ALLOWED_ORIGINS`. Build the frontend with `VITE_API_URL` pointing at the API.
+
+## Known limits
+
+- No rate limiting on sign-in or link creation yet
+- Tokens last one day and cannot be revoked early
+- Every redirect reads and writes MySQL; heavy traffic would call for a cache and batched click writes

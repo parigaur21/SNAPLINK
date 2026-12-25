@@ -1,12 +1,8 @@
 package com.snaplink.service;
 
-import org.springframework.security.core.userdetails.UserDetails;
-
 public interface JwtService {
+    String generateToken(Long userId);
 
-    String generateToken(String username);
-
-    String extractUsername(String token);
-
-    boolean isTokenValid(String token, UserDetails userDetails);
+    /** Verifies the signature and expiry, then returns the user id. Throws if the token is not valid. */
+    Long parseUserId(String token);
 }

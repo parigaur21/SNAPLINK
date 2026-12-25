@@ -1,5 +1,6 @@
 package com.snaplink.dto;
 
+import com.snaplink.validation.HttpUrl;
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -8,7 +9,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Data
 @NoArgsConstructor
@@ -17,10 +18,8 @@ import java.time.LocalDateTime;
 public class UrlRequest {
 
     @NotBlank(message = "Original URL must not be blank")
-    @Pattern(
-        regexp = "^(https?|ftp)://[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+([/?].*)?$",
-        message = "Invalid URL format. Must start with http:// or https://"
-    )
+    @Size(max = 2048, message = "URL must be at most 2048 characters")
+    @HttpUrl
     private String originalUrl;
 
     @Size(min = 3, max = 20, message = "Custom alias must be between 3 and 20 characters")
@@ -31,5 +30,5 @@ public class UrlRequest {
     private String customAlias;
 
     @Future(message = "Expiration date must be in the future")
-    private LocalDateTime expiresAt;
+    private Instant expiresAt;
 }
